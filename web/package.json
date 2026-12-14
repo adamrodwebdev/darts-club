@@ -57,6 +57,10 @@
     "vue-eslint-parser": "^10.4.1",
     "vue-tsc": "^3.3.11"
   },
+  "overrides": {
+    "glob": "^14.0.7",
+    "minimatch@9 - 10": "^11.0.10"
+  },
   "engines": {
     "node": "^22.18.0 || >=24.12.0"
   }
