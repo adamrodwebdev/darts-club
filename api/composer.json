@@ -12,7 +12,7 @@
         "ext-iconv": "*",
         "ext-redis": "*",
         "api-platform/doctrine-orm": "^5.0.3",
-        "api-platform/symfony": "^5.0.14",
+        "api-platform/symfony": "^5.0.11",
         "doctrine/doctrine-bundle": "^3.3.2",
         "doctrine/doctrine-migrations-bundle": "^4.0.1",
         "doctrine/orm": "^3.7.5",
@@ -56,7 +56,7 @@
         "symfony/validator": "7.4.*",
         "symfony/yaml": "7.4.*",
         "symfonycasts/verify-email-bundle": "^1.18",
-        "web-auth/webauthn-lib": "^5.3.19",
+        "web-auth/webauthn-lib": "^5.3.18",
         "wohali/oauth2-discord-new": "^1.2"
     },
     "config": {
