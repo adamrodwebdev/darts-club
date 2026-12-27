@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { RouterLink, RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
 import AppFooter from '@/components/AppFooter.vue'
 import AppHeader from '@/components/AppHeader.vue'
 import { useDocumentHead } from '@/composables/useDocumentHead'
@@ -23,8 +23,14 @@ const footer = useStages(1, { all: false, after: router.isReady() })
 /**
  * Fondu entre les pages, à partir de la deuxième : la première est cachée par l'écran titre, et sans
  * fondu Vue n'a ni classes à poser ni styles à relire (une mise en page forcée de moins au démarrage).
+ * Allumé quand on quitte la première, pas à son entrée : sur un appareil occupé elle est là avant le
+ * montage de l'application et n'entre jamais, or Vue ne sait pas remplacer une page sans fondu
+ * (« out-in ») : la suivante n'arriverait pas.
  */
 const pageFade = ref(false)
+router.beforeEach((_to, from) => {
+  if (from !== START_LOCATION) pageFade.value = true
+})
 
 // Cycle de vie de la session : centre de notifications + temps réel
 watch(
@@ -71,7 +77,7 @@ watch(
   <main id="main" tabindex="-1">
     <!-- Fondu entre les pages (désactivé avec les animations, voir main.css) -->
     <RouterView v-slot="{ Component, route: current }">
-      <Transition name="page" mode="out-in" :css="pageFade" @after-enter="pageFade = true">
+      <Transition name="page" mode="out-in" :css="pageFade">
         <!-- v-if : avant la première navigation, aucune page (sinon la transition de sortie ne se termine jamais) -->
         <component :is="Component" v-if="Component" :key="current.matched[0]?.path ?? current.path" />
       </Transition>
