@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import PublicEventsCarousel from '@/components/events/PublicEventsCarousel.vue'
@@ -12,6 +12,7 @@ import MarqueeBand from '@/components/motion/MarqueeBand.vue'
 import SplitText from '@/components/motion/SplitText.vue'
 import { useStages } from '@/composables/useStages'
 import { LANDING } from '@/content/landing'
+import { keepInPlace } from '@/motion/keepInPlace'
 import { vReplay } from '@/motion/vReplay'
 import { useAuthStore } from '@/stores/auth'
 
@@ -33,6 +34,28 @@ const route = useRoute()
 const stages = useStages(STAGES, { all: () => route.hash !== '' })
 /** Corde des rendez-vous affichée seulement s'il en existe d'ouverts à tous */
 const publicEvents = ref(0)
+
+/**
+ * Cible de l'ancre (« #hymne ») atteinte sur cette page, à garder en place : à l'écran, ou dépassée en
+ * lisant. Plus bas que l'écran, le visiteur l'a quittée en remontant. Dans tous les autres cas, aucune
+ * position n'est lue : sans ancre, la lecture forcerait une mise en page pendant le démarrage ; en venant
+ * d'une autre page, elle réduirait la position reprise à une page encore courte.
+ */
+function anchorToHold(): Element | null {
+  const target = route.meta.anchorInPlace ? document.getElementById(route.hash.slice(1)) : null
+  return target !== null && target.getBoundingClientRect().top < window.innerHeight ? target : null
+}
+
+/** Rendez-vous arrivés : leur corde s'ouvre au-dessus de l'hymne, qui garde sa place si on l'a demandé */
+async function showPublicEvents(count: number): Promise<void> {
+  const openString = (): Promise<void> => {
+    publicEvents.value = count
+    return nextTick()
+  }
+  const anchor = anchorToHold()
+  if (anchor === null) await openString()
+  else await keepInPlace(anchor, openString)
+}
 
 const ICONS: Record<string, string> = {
   target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
@@ -110,7 +133,7 @@ function stringLabel(n: number, name: string): string {
     >
       <h2 id="public-events-title" v-replay class="metal-title">{{ t('publicEvents.carousel.title') }}</h2>
       <p class="muted string-intro">{{ t('publicEvents.carousel.intro') }}</p>
-      <PublicEventsCarousel @loaded="publicEvents = $event" />
+      <PublicEventsCarousel @loaded="showPublicEvents" />
       <RouterLink to="/evenements" class="btn btn--link more">{{ t('publicEvents.all') }}</RouterLink>
     </GuitarString>
 

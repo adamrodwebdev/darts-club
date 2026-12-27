@@ -1,5 +1,11 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 
+const clubEvent = {
+  slug: 'soiree-cricket-2026-11-14-a1b2c3', title: 'Soirée cricket', description: 'Initiation et tournoi amical.',
+  city: 'Saint-Germain-du-Plain', startsAt: '2026-11-14T19:00:00+00:00', endsAt: '2026-11-14T23:00:00+00:00', status: 'prevu', cancelReason: null,
+  capacity: 20, going: 7, maybe: 3, full: false, started: false, past: false, poster: null,
+}
+
 /**
  * Animations CSS à durée d'un élément (et de ses descendants) : toutes en attente à leur
  * début (« held »), lancées (« playing »), ou un mélange des deux.
@@ -64,6 +70,29 @@ test('the anthem link leads to the anthem before the rest of the page has arrive
 
   await expect(anthemTitle).toBeInViewport()
 })
+
+// Les rendez-vous du club s'ouvrent au-dessus de l'hymne. « auto » : le navigateur peut retenir la page
+// de lui-même ; « none » : il ne le fait pas, comme Safari sur iPhone
+for (const overflowAnchor of ['auto', 'none']) {
+  test(`the anthem stays in view when the club events arrive after the click (overflow-anchor: ${overflowAnchor})`, async ({ page }) => {
+    let deliverEvents = (): void => undefined
+    const delivery = new Promise<void>((resolve) => (deliverEvents = resolve))
+    await page.route('**/api/public/events', async (route) => {
+      await delivery
+      await route.fulfill({ json: { items: [clubEvent], past: [] } })
+    })
+    await page.goto('/')
+    await page.evaluate((anchoring) => document.documentElement.style.setProperty('overflow-anchor', anchoring), overflowAnchor)
+    const anthemTitle = page.getByRole('heading', { name: 'Triple Vingt' })
+    await page.getByRole('link', { name: /Écouter l’hymne/ }).click()
+    await expect(anthemTitle).toBeInViewport()
+
+    deliverEvents()
+
+    await expect(page.getByRole('region', { name: 'Tous les rendez-vous' })).toBeVisible()
+    await expect(anthemTitle).toBeInViewport()
+  })
+}
 
 // Règle du 2026-11-09 : la flèche sur le contenu, la main sur ce qui se clique, la barre dans un champ
 test('the cursor shows only what can be clicked', async ({ page }) => {
