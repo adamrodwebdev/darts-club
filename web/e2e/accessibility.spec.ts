@@ -1,14 +1,30 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { audit, THEMES } from './a11y'
+
+/** Page ouverte dans un thème du système, son titre affiché */
+async function openPublicPage(page: Page, path: string, theme: (typeof THEMES)[number]): Promise<void> {
+  await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+  await page.goto(path)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+}
 
 // Contrastes vérifiés dans les deux thèmes (thème du système émulé)
 for (const theme of THEMES) {
-  for (const path of ['/', '/en', '/connexion', '/inscription', '/mot-de-passe-oublie', '/nouveau-mot-de-passe', '/confirmer-email', '/mentions-legales', '/confidentialite']) {
+  for (const path of ['/', '/en']) {
     test(`public page ${path} meets WCAG 2.2 AA in ${theme} theme`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
-      await page.goto(path)
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await openPublicPage(page, path, theme)
+      // L'accueil arrive corde après corde : sans attendre la dernière, l'audit n'en verrait que le haut
+      await expect(page.locator('#rejoindre')).toBeVisible()
+      await expect(page.getByRole('contentinfo')).toBeVisible()
+      await audit(page)
+    })
+  }
+
+  for (const path of ['/connexion', '/inscription', '/mot-de-passe-oublie', '/nouveau-mot-de-passe', '/confirmer-email', '/mentions-legales', '/confidentialite']) {
+    test(`public page ${path} meets WCAG 2.2 AA in ${theme} theme`, async ({ page }) => {
+      await openPublicPage(page, path, theme)
+      await expect(page.getByRole('contentinfo')).toBeVisible()
       await audit(page)
     })
   }
