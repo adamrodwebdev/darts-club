@@ -59,3 +59,44 @@ test('a tab opened before a deploy loads the new version of the page it is asked
   expect(goneFileRequests, "l'ancien onglet a demandé le fichier retiré").toBeGreaterThan(0)
   expect(await page.evaluate(() => 'documentBeforeDeploy' in window), 'page chargée comme un nouveau document').toBe(false)
 })
+
+// En partant, Firefox et Safari interrompent les fichiers en route : le chargeur de Vite y voit des
+// fichiers disparus. Recharger la page visée ramènerait ici un visiteur qui s'en va.
+test('a visitor who leaves for another site while a page is loading is not brought back', async ({ page }) => {
+  const otherSite = 'https://autre-site.test/'
+  // Une demi-seconde pour répondre, comme un vrai site : le temps qu'aurait celui-ci pour le retenir
+  await page.route(otherSite, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    await route.fulfill({ contentType: 'text/html', body: '<h1>Autre site</h1>' })
+  })
+  const pageFile = /\/assets\/ForgotPasswordView-[\w-]+\.js$/
+  await page.route(pageFile, () => undefined)
+  await page.goto('/connexion')
+  const fileOnItsWay = page.waitForRequest(pageFile)
+  await page.getByRole('link', { name: 'Mot de passe oublié ?' }).click()
+  await fileOnItsWay
+
+  await page.evaluate((address) => window.location.assign(address), otherSite)
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Autre site' })).toBeVisible()
+  await expect(page).toHaveURL(otherSite)
+})
+
+// La première page est interrompue elle aussi, puis l'application la demande encore avant de disparaître
+test('a page reloaded while it is still loading is loaded only once more', async ({ page }) => {
+  const pageFile = /\/assets\/LoginView-[\w-]+\.js$/
+  let documentsAsked = 0
+  page.on('request', (request) => {
+    if (request.isNavigationRequest()) documentsAsked += 1
+  })
+  // Le fichier n'arrive jamais la première fois, et normalement après le rechargement
+  await page.route(pageFile, () => undefined, { times: 1 })
+  const fileOnItsWay = page.waitForRequest(pageFile)
+  await page.goto('/connexion', { waitUntil: 'commit' })
+  await fileOnItsWay
+
+  await page.reload()
+
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Connexion')
+  expect(documentsAsked, 'pages demandées au serveur').toBe(2)
+})

@@ -7,6 +7,7 @@ import {
   StaleBuildReload,
   type PageLoader,
   type ReloadMemory,
+  watchForStaleBuild,
 } from '../StaleBuildReload'
 
 /** Fenêtre factice : la page affichée, et les adresses chargées comme nouveaux documents */
@@ -93,6 +94,42 @@ describe('StaleBuildReload', () => {
     expect([oldTab.loaded, newDocument.loaded, later.loaded]).toEqual([['/infos'], [], ['/infos']])
   })
 
+  // Firefox et Safari interrompent les fichiers en route dès que le visiteur part, et en font un échec
+  it('lets a visitor leave while the code of a page is still on its way', () => {
+    const pages = new FakePages('/')
+    const reload = new StaleBuildReload(pages, new FakeMemory(), new SteppedClock())
+
+    reload.navigating('/connexion')
+    reload.leaving()
+    reload.codeMissing()
+
+    expect(pages.loaded).toEqual([])
+  })
+
+  // Site rechargé pendant son démarrage : l'application lance encore sa première page, puis une redirection
+  it('lets a visitor leave although the application starts a page of its own meanwhile', () => {
+    const pages = new FakePages('/')
+    const reload = new StaleBuildReload(pages, new FakeMemory(), new SteppedClock())
+
+    reload.leaving()
+    reload.navigating('/connexion')
+    reload.codeMissing()
+
+    expect(pages.loaded).toEqual([])
+  })
+
+  it('watches again once the visitor acts on the page: the departure was none (download, email link)', () => {
+    const pages = new FakePages('/infos')
+    const reload = new StaleBuildReload(pages, new FakeMemory(), new SteppedClock())
+
+    reload.leaving()
+    reload.staying()
+    reload.navigating('/evenements')
+    reload.codeMissing()
+
+    expect(pages.loaded).toEqual(['/evenements'])
+  })
+
   it('never reloads a tab whose storage cannot remember the reload', () => {
     const pages = new FakePages('/infos')
     const reload = new StaleBuildReload(pages, new FakeMemory(false), new SteppedClock())
@@ -100,6 +137,75 @@ describe('StaleBuildReload', () => {
     reload.codeMissing()
 
     expect(pages.loaded).toEqual([])
+  })
+})
+
+describe('watchForStaleBuild', () => {
+  /** Onglet dont les événements du navigateur s'envoient à la main, avec ou sans API Navigation */
+  function openTab({ navigationApi = true } = {}) {
+    const events = new EventTarget()
+    const navigation = new EventTarget()
+    const loaded: string[] = []
+    const stored = new Map<string, string>()
+    const view = Object.assign(events, {
+      location: { pathname: '/infos', search: '', hash: '', assign: (path: string) => loaded.push(path) },
+      sessionStorage: { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => stored.set(key, value) },
+      ...(navigationApi ? { navigation } : {}),
+    })
+    watchForStaleBuild(view as unknown as Window, new SteppedClock())
+    return {
+      loaded,
+      clicks: () => events.dispatchEvent(new Event('click')),
+      announcesDeparture: () => events.dispatchEvent(new Event('beforeunload')),
+      navigates: (sameDocument: boolean) => navigation.dispatchEvent(Object.assign(new Event('navigate'), { destination: { sameDocument } })),
+      missesFile: () => events.dispatchEvent(new Event('vite:preloadError')),
+    }
+  }
+
+  it.each([true, false])('loads the page again when Vite finds a file missing (Navigation API: %s)', (navigationApi) => {
+    const tab = openTab({ navigationApi })
+
+    tab.missesFile()
+
+    expect(tab.loaded).toEqual(['/infos'])
+  })
+
+  it('does nothing once the browser announces that it leaves the page', () => {
+    const tab = openTab()
+
+    tab.announcesDeparture()
+    tab.missesFile()
+
+    expect(tab.loaded).toEqual([])
+  })
+
+  // Safari n'annonce pas autrement un lien vers un autre site
+  it('does nothing once a link leads to another document', () => {
+    const tab = openTab()
+
+    tab.navigates(false)
+    tab.missesFile()
+
+    expect(tab.loaded).toEqual([])
+  })
+
+  it('watches again from the next click on, after a download that left the page there', () => {
+    const tab = openTab()
+
+    tab.navigates(false)
+    tab.clicks()
+    tab.missesFile()
+
+    expect(tab.loaded).toEqual(['/infos'])
+  })
+
+  it('still loads the page again when the navigation stays in the site', () => {
+    const tab = openTab()
+
+    tab.navigates(true)
+    tab.missesFile()
+
+    expect(tab.loaded).toEqual(['/infos'])
   })
 })
 
