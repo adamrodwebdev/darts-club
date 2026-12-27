@@ -1,12 +1,16 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { i18n, loadLocaleMessages } from '@/i18n'
 import HomeView from '../HomeView.vue'
 
-function mountHome() {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: HomeView }] })
+function createHomeRouter() {
+  return createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: HomeView }] })
+}
+
+function mountHome(router = createHomeRouter()) {
   return mount(HomeView, { global: { plugins: [createPinia(), router] } })
 }
 
@@ -21,6 +25,19 @@ describe('HomeView', () => {
 
     expect(wrapper.get('h1').text()).toBe('Skull Darts 71')
     expect(wrapper.get('a').text()).toBe('Rejoindre le club')
+  })
+
+  it('has the anthem in the page as soon as its link is followed, without waiting for the stages', async () => {
+    vi.useFakeTimers()
+    const router = createHomeRouter()
+    const wrapper = mountHome(router)
+    await router.isReady()
+    expect(wrapper.find('#hymne').exists()).toBe(false)
+
+    await router.push('#hymne')
+    await nextTick()
+
+    expect(wrapper.find('#hymne').exists()).toBe(true)
   })
 
   it('speaks English while keeping the French lyrics', async () => {

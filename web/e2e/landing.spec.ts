@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 
 /**
  * Animations CSS à durée d'un élément (et de ses descendants) : toutes en attente à leur
@@ -21,6 +21,17 @@ async function bringIntoView(locator: Locator): Promise<void> {
   await locator.evaluate((element) => element.scrollIntoView({ block: 'center' }))
 }
 
+/**
+ * Appareil occupé : dès que le lien vers l'hymne est dans la page, elle n'obtient plus d'image,
+ * et les cordes, qui arrivent une par image, restent à venir.
+ */
+async function holdBackTheStrings(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const requestFrame = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = (callback) => (document.querySelector('a[href="#hymne"]') ? 0 : requestFrame(callback))
+  })
+}
+
 test('landing shows the anthem, the friend band and legal links', async ({ page }) => {
   await page.goto('/')
 
@@ -38,6 +49,20 @@ test('landing shows the anthem, the friend band and legal links', async ({ page 
 
   await page.getByRole('link', { name: 'Confidentialité' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Politique de confidentialité')
+})
+
+// Lien cliqué dès qu'il apparaît : la corde de l'hymne n'est pas encore dans la page
+test('the anthem link leads to the anthem before the rest of the page has arrived', async ({ page }) => {
+  await holdBackTheStrings(page)
+  await page.goto('/')
+  const anthemLink = page.getByRole('link', { name: /Écouter l’hymne/ })
+  const anthemTitle = page.getByRole('heading', { name: 'Triple Vingt' })
+  await expect(anthemLink).toBeVisible()
+  await expect(anthemTitle).not.toBeAttached()
+
+  await anthemLink.click()
+
+  await expect(anthemTitle).toBeInViewport()
 })
 
 // Règle du 2026-11-09 : la flèche sur le contenu, la main sur ce qui se clique, la barre dans un champ

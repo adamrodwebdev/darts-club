@@ -25,10 +25,12 @@ const { t } = useI18n()
 /**
  * Rendu par étapes après le texte du héros, une par tâche, pour qu'aucune ne bloque longtemps
  * le démarrage : 1 la cible (son intro se joue quand l'écran titre s'efface), 2 à 5 les cordes.
- * Lien vers une ancre (« #hymne ») : tout de suite, la cible doit exister.
+ * Lien vers une ancre (« #hymne »), à l'arrivée ou cliqué avant la dernière étape : tout de
+ * suite, la cible doit exister quand le routeur la cherche.
  */
 const STAGES = 5
-const stages = useStages(STAGES, { all: useRoute().hash !== '' })
+const route = useRoute()
+const stages = useStages(STAGES, { all: () => route.hash !== '' })
 /** Corde des rendez-vous affichée seulement s'il en existe d'ouverts à tous */
 const publicEvents = ref(0)
 
