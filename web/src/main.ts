@@ -4,13 +4,13 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 
 import App from './App.vue'
+import { holdFirstPage } from './boot/holdFirstPage'
 import { watchForStaleBuild } from './boot/StaleBuildReload'
 import { dismissTitleCard } from './boot/titleCard'
 import { i18n, loadLocaleMessages } from './i18n'
 import { createPreferenceControllers, PREFERENCES } from './preferences'
 import { createAppRouter } from './router'
 import { createServices, SERVICES } from './services'
-import { afterNextFrame } from './time/afterNextFrame'
 import { nextTask } from './time/nextTask'
 
 // Démarrage en tâches courtes (Lighthouse : temps de blocage) : les modules sont évalués seuls,
@@ -43,17 +43,14 @@ app.provide(PREFERENCES, preferences)
 app.use(createPinia())
 app.use(i18n)
 
-// Premier affichage en deux temps : l'en-tête d'abord, la page à l'image suivante (deux tâches
-// courtes au lieu d'une longue, sous l'écran titre ; la page arrive sous l'en-tête, rien ne bouge)
-const firstPage = router.beforeResolve(async () => {
-  firstPage()
-  await new Promise<void>((resolve) => afterNextFrame(resolve))
-})
+// Premier affichage en deux temps : l'en-tête d'abord, la page à l'image suivante
+const headerInPlace = holdFirstPage(router)
 app.use(router)
 
 // La navigation initiale a commencé (gardes, session lue) : l'en-tête est rendu dans sa propre tâche
 await nextTask()
 app.mount('#app')
+headerInPlace()
 
 // Première page affichée : l'écran titre de index.html laisse la place
 void router.isReady().then(() => dismissTitleCard(document))

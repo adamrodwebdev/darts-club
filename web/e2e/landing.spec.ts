@@ -38,6 +38,14 @@ async function holdBackTheStrings(page: Page): Promise<void> {
   })
 }
 
+/** Appareil occupé au démarrage : la page est prête bien avant que l'application soit en place */
+async function delayTheApp(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const scheduler = { yield: () => new Promise((resolve) => setTimeout(resolve, 400)) }
+    Object.defineProperty(window, 'scheduler', { configurable: true, value: scheduler })
+  })
+}
+
 test('landing shows the anthem, the friend band and legal links', async ({ page }) => {
   await page.goto('/')
 
@@ -69,6 +77,14 @@ test('the anthem link leads to the anthem before the rest of the page has arrive
   await anthemLink.click()
 
   await expect(anthemTitle).toBeInViewport()
+})
+
+test('a shared link opens on the anthem, even on a device that is busy at the start', async ({ page }) => {
+  await delayTheApp(page)
+
+  await page.goto('/#hymne')
+
+  await expect(page.getByRole('heading', { name: 'Triple Vingt' })).toBeInViewport()
 })
 
 // Les rendez-vous du club s'ouvrent au-dessus de l'hymne. « auto » : le navigateur peut retenir la page
