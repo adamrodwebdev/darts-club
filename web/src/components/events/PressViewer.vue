@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/BaseDialog.vue'
 import MediaActions from '@/components/events/MediaActions.vue'
+import { useWindowKeys } from '@/composables/useWindowKeys'
 import { galleryItems, type GalleryRights } from '@/models/Gallery'
 import type { PressClipping } from '@/models/PressClipping'
 import { wrapIndex } from '@/motion/orbit'
@@ -57,25 +58,11 @@ function go(target: number): void {
   emit('move', index.value)
 }
 
-/**
- * Une flèche seule tourne la coupure. Avec une autre touche, elle garde son sens dans le navigateur (page
- * précédente, sélection du texte) ; une fenêtre ouverte par-dessus garde les siennes.
- */
-function onKey(event: KeyboardEvent): void {
-  const target = KEYS.get(event.key)
-  if (target === undefined || total.value < 2 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-  if (viewer.value?.querySelector('dialog')) return
-  event.preventDefault()
-  go(target(index.value))
-}
-
-/**
- * Écoutées sur toute la page : la fenêtre est modale, les flèches sont pour elle où que soit le focus. Un
- * clic sur l'image ou sur le texte (sur un bouton aussi, dans Safari) le laisse à la fenêtre elle-même,
- * et il se perd avec le bouton qui l'avait (action de la coupure quittée, confirmation annulée).
- */
-onMounted(() => document.addEventListener('keydown', onKey))
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+// Une coupure seule n'a pas de voisine : ses flèches restent au navigateur
+useWindowKeys(viewer, (key) => {
+  const target = KEYS.get(key)
+  return target === undefined || total.value < 2 ? undefined : () => go(target(index.value))
+})
 </script>
 
 <template>

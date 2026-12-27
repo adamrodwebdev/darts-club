@@ -182,6 +182,51 @@ test('tapping the photo opens it full screen, and leaving comes back to the last
   await expect(shown(carousel, 'Photo 3 sur 3')).toBeVisible()
 })
 
+test('the arrow keys change the photo wherever the focus was left in the window', async ({ page }) => {
+  await openEvent(page, ['ROLE_MEMBER'], [], MEMBER, threePhotos)
+  await carouselOf(page)
+  await page.getByRole('button', { name: 'Voir en plein écran' }).click()
+  const showing = (index: number) => page.getByRole('dialog', { name: `Photo ${index} / 3`, exact: true })
+
+  // Le focus reste au bouton cliqué ; dans Safari, il revient à la fenêtre elle-même
+  await showing(1).getByRole('button', { name: 'Suivante' }).click()
+  await expect(showing(2)).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(showing(3)).toBeVisible()
+  await showing(3).getByRole('heading', { name: 'Photo 3 / 3' }).click()
+  await page.keyboard.press('ArrowLeft')
+  await expect(showing(2)).toBeVisible()
+
+  // Le bouton qui avait le focus part avec sa photo : la flèche d'après répond encore
+  await showing(2).getByRole('button', { name: 'Demander le retrait' }).focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(showing(1)).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(showing(2)).toBeVisible()
+
+  await showing(2).getByRole('button', { name: 'Fermer la fenêtre' }).focus()
+  await page.keyboard.press('End')
+  await expect(showing(3)).toBeVisible()
+})
+
+test('a confirmation over a photo keeps the keys, and gives them back once cancelled', async ({ page }) => {
+  await openEvent(page, ['ROLE_MEMBER'], [], MEMBER, threePhotos)
+  await carouselOf(page)
+  await page.getByRole('button', { name: 'Voir en plein écran' }).click()
+  const showing = (index: number) => page.getByRole('dialog', { name: `Photo ${index} / 3`, exact: true })
+
+  await showing(1).getByRole('button', { name: 'Demander le retrait' }).click()
+  const confirmation = page.getByRole('dialog', { name: /^Demander le retrait\s\?$/ })
+  await expect(confirmation).toBeVisible()
+  // Entendue à tort, elle mènerait à la dernière photo, d'où la flèche droite ne va plus nulle part
+  await page.keyboard.press('End')
+  await confirmation.getByRole('button', { name: 'Annuler' }).click()
+  await expect(confirmation).toHaveCount(0)
+
+  await page.keyboard.press('ArrowRight')
+  await expect(showing(2)).toBeVisible()
+})
+
 // Signalé le 2 novembre 2026 : au doigt, sans touche Échap, la visionneuse ne se refermait plus
 test('the full-screen viewer closes with its own button, a removal request pending', async ({ page }) => {
   await openEvent(page, ['ROLE_PRESIDENT', 'ROLE_MEMBER'], [], PRESIDENCY, [{ ...photo, hidden: true, hiddenBy: 'Bob' }])
