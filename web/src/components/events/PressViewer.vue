@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/BaseDialog.vue'
 import MediaActions from '@/components/events/MediaActions.vue'
@@ -32,6 +32,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ move: [index: number]; changed: []; close: [] }>()
 const { t } = useI18n()
+/** Le contenu de la fenêtre ; celles qui s'ouvrent par-dessus (détails de la coupure, confirmation) y sont aussi */
+const viewer = useTemplateRef<HTMLElement>('viewer')
 
 const index = ref(wrapIndex(props.start, props.clippings.length))
 const total = computed(() => props.clippings.length)
@@ -56,22 +58,29 @@ function go(target: number): void {
 }
 
 /**
- * Seulement depuis cette fenêtre : une fenêtre ouverte par-dessus (détails de la coupure, confirmation)
- * est dans le même arbre, et ses champs gardent leurs flèches.
+ * Une flèche seule tourne la coupure. Avec une autre touche, elle garde son sens dans le navigateur (page
+ * précédente, sélection du texte) ; une fenêtre ouverte par-dessus garde les siennes.
  */
 function onKey(event: KeyboardEvent): void {
   const target = KEYS.get(event.key)
-  if (target === undefined || total.value < 2 || event.altKey || event.ctrlKey || event.metaKey) return
-  const from = event.target instanceof Element ? event.target.closest('dialog') : null
-  if (!(event.currentTarget instanceof Element) || from !== event.currentTarget.closest('dialog')) return
+  if (target === undefined || total.value < 2 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (viewer.value?.querySelector('dialog')) return
   event.preventDefault()
   go(target(index.value))
 }
+
+/**
+ * Écoutées sur toute la page : la fenêtre est modale, les flèches sont pour elle où que soit le focus. Un
+ * clic sur l'image ou sur le texte (sur un bouton aussi, dans Safari) le laisse à la fenêtre elle-même,
+ * et il se perd avec le bouton qui l'avait (action de la coupure quittée, confirmation annulée).
+ */
+onMounted(() => document.addEventListener('keydown', onKey))
+onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 </script>
 
 <template>
   <BaseDialog fullscreen :title="title" @close="emit('close')">
-    <div v-if="current && item" class="viewer" @keydown="onKey">
+    <div v-if="current && item" ref="viewer" class="viewer">
       <figure class="viewer__figure">
         <div class="viewer__stage">
           <!-- La vignette (déjà vue dans l'anneau) tout de suite, la grande image par-dessus dès qu'elle arrive -->
