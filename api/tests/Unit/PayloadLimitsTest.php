@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit;
 
+use App\Entity\ClubEvent;
+use App\Text\PlainText;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -50,25 +52,45 @@ final class PayloadLimitsTest extends TestCase
         self::assertTrue([] !== $bounded || $this->hasMaximum($property, Assert\Length::class), 'Un texte reçu a besoin de #[Assert\Length(max: …)] (ou d\'un format fermé : Choice, Uuid, Date)');
     }
 
-    /**
-     * La contrainte est posée avec un maximum, directement ou dans une contrainte composée
-     * (PasswordPolicy contient Length(max: 4096)).
-     *
-     * @param class-string<Assert\Length|Assert\Count> $constraint
-     */
+    /** Au-delà de PlainText::MAX_BYTES un texte n'est plus nettoyé : sa longueur doit alors le faire refuser */
+    public function testNoFieldAcceptsATextTooLongToBeCleaned(): void
+    {
+        $longest = ClubEvent::SUMMARY_MAX;
+        foreach (self::textAndListFields() as [$property]) {
+            $longest = max([$longest, ...$this->maximums($property, Assert\Length::class)]);
+        }
+
+        self::assertLessThan(PlainText::MAX_BYTES, 4 * $longest, 'Un caractère tient en quatre octets au plus');
+    }
+
+    /** @param class-string<Assert\Length|Assert\Count> $constraint */
     private function hasMaximum(\ReflectionProperty $property, string $constraint): bool
     {
+        return [] !== $this->maximums($property, $constraint);
+    }
+
+    /**
+     * Maximums posés sur un champ, directement ou dans une contrainte composée (PasswordPolicy
+     * contient Length(max: 4096)).
+     *
+     * @param class-string<Assert\Length|Assert\Count> $constraint
+     *
+     * @return list<int>
+     */
+    private function maximums(\ReflectionProperty $property, string $constraint): array
+    {
+        $maximums = [];
         foreach ($property->getAttributes() as $attribute) {
             $instance = $attribute->newInstance();
             $parts = $instance instanceof Assert\Compound ? $instance->constraints : [$instance];
             foreach ($parts as $part) {
                 if ($part instanceof $constraint && null !== $part->max) {
-                    return true;
+                    $maximums[] = $part->max;
                 }
             }
         }
 
-        return false;
+        return $maximums;
     }
 
     /** Une Collection sans champ supplémentaire a un nombre d'éléments fixé */

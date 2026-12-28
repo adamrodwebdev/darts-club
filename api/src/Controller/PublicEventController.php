@@ -114,6 +114,8 @@ final class PublicEventController extends AbstractController
         RateLimiterFactoryInterface $guestResponseEmailLimiter,
     ): JsonResponse {
         $event = $this->publicEvent($slug);
+        // Avant de lire le formulaire : chaque envoi compte pour son réseau, refusé ou non
+        $this->requestThrottle->consume($guestResponseIpLimiter, 'ip-'.ClientNetwork::of($request));
         $data = $request->toArray();
         $fields = RequestFields::of($request);
         $accepted = $this->json(['status' => 'pending'], Response::HTTP_ACCEPTED);
@@ -126,7 +128,6 @@ final class PublicEventController extends AbstractController
             throw new Unprocessable('Ton accord est nécessaire pour enregistrer ta réponse.');
         }
 
-        $this->requestThrottle->consume($guestResponseIpLimiter, 'ip-'.ClientNetwork::of($request));
         $this->requestThrottle->consume($guestResponseEmailLimiter, 'email-'.mb_strtolower($fields->line('email', EmailAddress::MAX)));
 
         DomainCall::run(fn () => $this->guests->request($event, new GuestRequest(

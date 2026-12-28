@@ -14,7 +14,8 @@ use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
  * App\Dto (#[MapRequestPayload]), repris de l’espace client (PR #39), et aucun ne peut l'oublier. Un champ #[Multiline]
  * garde ses retours à la ligne, un champ #[Secret] n'est jamais touché ; les listes (lignes d'un
  * devis, points à cocher) et les objets imbriqués (adresses) sont nettoyés élément par élément.
- * Les contraintes de l'objet jugent ensuite le texte propre (longueur, format).
+ * Les contraintes de l'objet jugent ensuite le texte propre (longueur, format). Un champ que la classe
+ * ne déclare pas n'est ni nettoyé ni transmis (le sérialiseur l'ignorerait).
  *
  * Un champ scalaire (int, float, bool, string) qui reçoit une valeur d'un autre type est refusé
  * ici, avec la violation que donnerait le sérialiseur (« Cette valeur doit être de type int. ») :
@@ -43,14 +44,19 @@ final class CleanTextDenormalizer implements DenormalizerInterface, Denormalizer
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): mixed
     {
         $this->describe($type);
+        $fields = $this->modes[$type];
         $clean = [];
         foreach (\is_array($data) ? $data : [] as $key => $value) {
+            // Un type qui n'est pas une classe (« Foo[] ») ne déclare aucun champ : ses éléments passent tous
+            if ([] !== $fields && !isset($fields[$key])) {
+                continue;
+            }
             $scalar = $this->scalars[$type][$key] ?? null;
             if (null !== $scalar && !self::fits($value, $scalar)) {
                 $context = self::refuse($value, $scalar, (string) $key, $context);
                 continue;
             }
-            $clean[$key] = self::clean($value, $this->modes[$type][$key] ?? TextMode::Line);
+            $clean[$key] = self::clean($value, $fields[$key] ?? TextMode::Line);
         }
 
         return $this->denormalizer->denormalize($clean, $type, $format, [self::CLEANED => $type] + $context);

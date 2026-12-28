@@ -275,6 +275,19 @@ final class ClubEventTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422, 'Pas d\'affiche sur un événement annulé');
     }
 
+    public function testEveryAnswerCountsForItsNetworkEvenWhenItsFormIsRefused(): void
+    {
+        $slug = $this->publicEventAsSecretary();
+        for ($attempt = 1; $attempt <= 10; ++$attempt) {
+            $this->guestAnswer($slug, ['website' => str_repeat('x', 501)]);
+            self::assertResponseStatusCodeSame(422);
+        }
+
+        $this->guestAnswer($slug);
+
+        self::assertResponseStatusCodeSame(429);
+    }
+
     public function testPeopleWithoutAccountAnswerPublicEventsByEmail(): void
     {
         $this->loginAsSecretary();
@@ -487,6 +500,16 @@ final class ClubEventTest extends ApiTestCase
             'startsAt' => '2026-10-24T14:00:00+02:00',
             'endsAt' => '2026-10-24T20:00:00+02:00',
         ];
+    }
+
+    /** @return string adresse courte (slug) d'un événement ouvert au public, vue par un visiteur déconnecté */
+    private function publicEventAsSecretary(): string
+    {
+        $this->createEventAsSecretary(['public' => true, 'city' => 'Mâcon']);
+        $slug = substr($this->digString($this->json(), 'publicPath'), 3);
+        $this->client->getCookieJar()->clear();
+
+        return $slug;
     }
 
     /** @param array<string, mixed> $overrides */
