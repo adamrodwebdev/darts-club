@@ -12,9 +12,12 @@ use Symfony\Component\Validator\Constraints as Assert;
 final class Registration
 {
     public function __construct(
-        #[Assert\NotBlank]
-        #[Assert\Email(mode: Assert\Email::VALIDATION_MODE_STRICT)]
-        #[Assert\Length(max: 180)]
+        // Dans cet ordre : la longueur d'abord, la forme de l'adresse ensuite
+        #[Assert\Sequentially([
+            new Assert\NotBlank(),
+            new Assert\Length(max: 180),
+            new Assert\Email(mode: Assert\Email::VALIDATION_MODE_STRICT),
+        ])]
         public readonly string $email = '',
 
         #[PasswordPolicy]
