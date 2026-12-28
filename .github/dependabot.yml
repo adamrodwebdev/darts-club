@@ -1,7 +1,11 @@
 version: 2
+# Mises à jour proposées vers `dev`, jamais vers `main` : ce qui entre dans `main` part en ligne.
+# GitHub lit ce fichier sur `main`. Une PR de sécurité de Dependabot vise toujours `main`, sans les
+# règles de ce fichier : la reprendre sur `dev`.
 updates:
   - package-ecosystem: composer
     directory: /api
+    target-branch: dev
     schedule: { interval: weekly }
     groups:
       symfony: { patterns: ["symfony/*"] }
@@ -12,18 +16,22 @@ updates:
         update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /web
+    target-branch: dev
     schedule: { interval: weekly }
   - package-ecosystem: github-actions
     directory: /
+    target-branch: dev
     schedule: { interval: monthly }
   - package-ecosystem: docker
     directory: /docker/php
+    target-branch: dev
     schedule: { interval: monthly }
   # Images de la base, de Redis et de Mercure (compose.yaml) : nouvelles versions proposées ici, leurs
   # correctifs installés chaque lundi par le déploiement planifié. Une version majeure de PostgreSQL
   # demande une migration des données : jamais proposée.
   - package-ecosystem: docker-compose
     directory: /
+    target-branch: dev
     schedule: { interval: monthly }
     ignore:
       - dependency-name: postgres
