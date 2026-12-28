@@ -1,7 +1,7 @@
 # Feuille de route — Plateforme du club de fléchettes
 
 ## 0. Stack
-- **Back** : Symfony 7.4 LTS, PHP 8.4, API Platform 4, Doctrine/PostgreSQL 17, Redis, Messenger (async), Mercure (temps réel)
+- **Back** : Symfony 7.4 LTS, PHP 8.4, Doctrine/PostgreSQL 17, Redis, Messenger (async), Mercure (temps réel)
 - **Front** : Vue 3.5 + Vite + TypeScript, Pinia, Vue Router, Tailwind 4, GSAP/Motion (`prefers-reduced-motion` respecté), PWA (Workbox)
 - **Infra** : Docker Compose (FrankenPHP, Postgres, Redis, Mailpit), GitHub Actions, monorepo `/api` + `/web`
 
