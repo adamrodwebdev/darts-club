@@ -28,7 +28,8 @@ final class DeliverNotificationHandler
     public function __invoke(DeliverNotification $message): void
     {
         $user = $this->users->find($message->userId);
-        if (null === $user || !$user->isActive()) {
+        // Seule porte des quatre canaux : la règle des destinataires est vérifiée ici, au moment de l'envoi
+        if (null === $user || !$user->receivesClubMessages()) {
             return;
         }
 
