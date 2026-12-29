@@ -14,8 +14,9 @@ for (const theme of THEMES) {
   for (const path of ['/', '/en']) {
     test(`public page ${path} meets WCAG 2.2 AA in ${theme} theme`, async ({ page }) => {
       await openPublicPage(page, path, theme)
-      // L'accueil arrive corde après corde : sans attendre la dernière, l'audit n'en verrait que le haut
-      await expect(page.locator('#rejoindre')).toBeVisible()
+      // L'accueil arrive corde après corde : sans attendre la dernière, l'audit n'en verrait que le haut.
+      // Chacune a son délai : ensemble, sur la première page du navigateur, elles ont pris plus de 5 s à une machine lente
+      for (const string of ['#club-title', '#hymne', '#rejoindre']) await expect(page.locator(string)).toBeVisible()
       await expect(page.getByRole('contentinfo')).toBeVisible()
       await audit(page)
     })
