@@ -1,0 +1,8 @@
+# Machines de GitHub seulement, jamais le serveur : le site n'y publie ses ports que sur 127.0.0.1.
+# Certaines ont déjà un programme à elles sur 127.0.0.2:443 (actions/runner-images, n° 15496) : Linux y
+# refuse alors le port 443 sur toutes les adresses, celui que publie compose.yaml.
+services:
+  php:
+    ports: !override
+      - "127.0.0.1:443:443"
+      - "127.0.0.1:80:80"
