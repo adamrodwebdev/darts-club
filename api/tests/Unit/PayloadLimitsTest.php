@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit;
 
+use App\Dto\Registration;
+use App\Entity\ClubEvent;
+use App\Text\PlainText;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Validation;
 
 /**
  * Règle du 2026-11-09 : chaque texte reçu a une longueur maximale vérifiée dans le code, chaque
@@ -50,25 +54,59 @@ final class PayloadLimitsTest extends TestCase
         self::assertTrue([] !== $bounded || $this->hasMaximum($property, Assert\Length::class), 'Un texte reçu a besoin de #[Assert\Length(max: …)] (ou d\'un format fermé : Choice, Uuid, Date)');
     }
 
-    /**
-     * La contrainte est posée avec un maximum, directement ou dans une contrainte composée
-     * (PasswordPolicy contient Length(max: 4096)).
-     *
-     * @param class-string<Assert\Length|Assert\Count> $constraint
-     */
+    /** Au-delà de PlainText::MAX_BYTES un texte n'est plus nettoyé : sa longueur doit alors le faire refuser */
+    public function testNoFieldAcceptsATextTooLongToBeCleaned(): void
+    {
+        $longest = ClubEvent::SUMMARY_MAX;
+        foreach (self::textAndListFields() as [$property]) {
+            $longest = max([$longest, ...$this->maximums($property, Assert\Length::class)]);
+        }
+
+        self::assertLessThan(PlainText::MAX_BYTES, 4 * $longest, 'Un caractère tient en quatre octets au plus');
+    }
+
+    /** Au-delà de PlainText::MAX_BYTES comme en deçà : la longueur suffit à refuser, la forme n'est plus lue */
+    public function testATooLongAddressIsRefusedForItsLengthAlone(): void
+    {
+        $validator = Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator();
+
+        foreach ([181, PlainText::MAX_BYTES + 1] as $length) {
+            $reasons = [];
+            foreach ($validator->validatePropertyValue(Registration::class, 'email', str_repeat('a', $length)) as $violation) {
+                $reasons[] = $violation->getCode();
+            }
+            self::assertSame([Assert\Length::TOO_LONG_ERROR], $reasons);
+        }
+    }
+
+    /** @param class-string<Assert\Length|Assert\Count> $constraint */
     private function hasMaximum(\ReflectionProperty $property, string $constraint): bool
     {
+        return [] !== $this->maximums($property, $constraint);
+    }
+
+    /**
+     * Maximums posés sur un champ, directement ou dans une contrainte composée (PasswordPolicy
+     * contient Length(max: 4096), Sequentially des règles à suivre dans l'ordre).
+     *
+     * @param class-string<Assert\Length|Assert\Count> $constraint
+     *
+     * @return list<int>
+     */
+    private function maximums(\ReflectionProperty $property, string $constraint): array
+    {
+        $maximums = [];
         foreach ($property->getAttributes() as $attribute) {
             $instance = $attribute->newInstance();
-            $parts = $instance instanceof Assert\Compound ? $instance->constraints : [$instance];
-            foreach ($parts as $part) {
+            $parts = $instance instanceof Assert\Compound || $instance instanceof Assert\Sequentially ? $instance->constraints : $instance;
+            foreach (\is_array($parts) ? $parts : [$parts] as $part) {
                 if ($part instanceof $constraint && null !== $part->max) {
-                    return true;
+                    $maximums[] = $part->max;
                 }
             }
         }
 
-        return false;
+        return $maximums;
     }
 
     /** Une Collection sans champ supplémentaire a un nombre d'éléments fixé */

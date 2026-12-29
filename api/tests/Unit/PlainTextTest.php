@@ -53,6 +53,50 @@ final class PlainTextTest extends TestCase
         self::assertSame("A\xC3na", PlainText::line("A\xC3na"));
     }
 
+    /** @return iterable<string, array{string, string}> */
+    public static function stackedMarks(): iterable
+    {
+        $below = "\u{0316}";
+        $above = "\u{0301}";
+        yield 'trente marques restent' => ['q'.str_repeat($below, 30).' fin', 'q'.str_repeat($below, 30).' fin'];
+        yield 'la trente et unième part' => ['q'.str_repeat($below, 31).' fin', 'q'.str_repeat($below, 30).' fin'];
+        yield 'deux marques qui alternent' => ['q'.str_repeat($above.$below, 40), 'q'.str_repeat($below, 15).str_repeat($above, 15)];
+        yield 'une marque qui s\'ouvre en deux' => ['q'.str_repeat("\u{0344}", 30), 'q'.str_repeat("\u{0308}\u{0301}", 15)];
+        yield 'chaque caractère a les siennes' => [str_repeat('q'.str_repeat($below, 40), 2), str_repeat('q'.str_repeat($below, 30), 2)];
+    }
+
+    #[DataProvider('stackedMarks')]
+    public function testACharacterKeepsItsFirstThirtyMarks(string $text, string $expected): void
+    {
+        self::assertSame($expected, PlainText::line($text));
+        self::assertSame($expected, PlainText::lines($text));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function writingsWithMarks(): iterable
+    {
+        yield 'vietnamien' => ['Tiếng Việt'];
+        yield 'hébreu avec ses voyelles' => ["\u{05E9}\u{05B8}\u{05C1}\u{05DC}\u{05D5}\u{05B9}\u{05DD}"];
+        yield 'hindi' => ['नमस्ते दुनिया'];
+        yield 'thaï' => ['ที่นี่'];
+        yield 'emoji avec sa variante et sa teinte' => ['❤️ 👍🏽'];
+    }
+
+    #[DataProvider('writingsWithMarks')]
+    public function testAWritingKeepsAllItsMarks(string $text): void
+    {
+        self::assertSame($text, PlainText::line($text));
+    }
+
+    public function testATextOverTheCeilingIsLeftForItsLengthToRefuse(): void
+    {
+        $atTheCeiling = str_repeat(' ', 159_999).'a';
+
+        self::assertSame('a', PlainText::line($atTheCeiling));
+        self::assertSame(160_001, \strlen(PlainText::line(' '.$atTheCeiling)));
+        self::assertSame(160_001, \strlen(PlainText::lines(' '.$atTheCeiling)));
+    }
+
     /** @return iterable<string, array{string}> */
     public static function messyTexts(): iterable
     {
@@ -60,6 +104,8 @@ final class PlainTextTest extends TestCase
         yield 'invisible dans un accent' => ["Le\u{200B}\u{0301}a"];
         yield 'bidirectionnel et BOM' => ["\u{FEFF}  \u{202E} x \u{2069} "];
         yield 'accents empilés' => ["e\u{0301}\u{0301}"];
+        yield 'plus de trente marques' => ['q'.str_repeat("\u{0301}\u{0316}", 40)];
+        yield 'plus de trente marques une fois ouvertes' => ['q'.str_repeat("\u{0344}", 30)];
     }
 
     #[DataProvider('messyTexts')]

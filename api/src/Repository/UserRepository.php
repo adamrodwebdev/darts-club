@@ -53,18 +53,16 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
         return $this->findBy(['verified' => true, 'suspendedAt' => null]);
     }
 
-    /** @return list<string> identifiants RFC 4122 des comptes actifs */
-    public function findActiveIds(): array
+    /**
+     * Comptes à qui le club écrit. Filtrage en PHP : un rôle du bureau, stocké en JSON, vaut acceptation.
+     *
+     * @return list<string> identifiants RFC 4122
+     */
+    public function findClubMessageRecipientIds(): array
     {
-        /** @var list<array{id: \Symfony\Component\Uid\Uuid}> $rows */
-        $rows = $this->createQueryBuilder('u')
-            ->select('u.id')
-            ->andWhere('u.verified = true')
-            ->andWhere('u.suspendedAt IS NULL')
-            ->getQuery()
-            ->getResult();
+        $recipients = array_filter($this->findActive(), static fn (User $user): bool => $user->receivesClubMessages());
 
-        return array_map(static fn (array $row): string => $row['id']->toRfc4122(), $rows);
+        return array_values(array_map(static fn (User $user): string => $user->getId()->toRfc4122(), $recipients));
     }
 
     /** Re-hash automatique quand l'algorithme ou son coût évolue. */

@@ -6,6 +6,7 @@ namespace App\MessageHandler;
 
 use App\Message\SendAccountExistsEmail;
 use App\Repository\UserRepository;
+use App\Security\EmailReserve;
 use App\Security\ThrottledMailer;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -37,6 +38,6 @@ final class SendAccountExistsEmailHandler
             ->subject($this->translator->trans('account_exists.subject', [], 'emails', $user->language()->value))
             ->htmlTemplate('emails/account_exists.html.twig')
             ->textTemplate('emails/account_exists.txt.twig')
-            ->context(['loginUrl' => rtrim($this->frontendUrl, '/').'/connexion']));
+            ->context(['loginUrl' => rtrim($this->frontendUrl, '/').'/connexion']), EmailReserve::Visitors);
     }
 }

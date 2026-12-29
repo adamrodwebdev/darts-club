@@ -6,6 +6,7 @@ namespace App\MessageHandler;
 
 use App\Message\SendVerificationEmail;
 use App\Repository\UserRepository;
+use App\Security\EmailReserve;
 use App\Security\ThrottledMailer;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -47,6 +48,6 @@ final class SendVerificationEmailHandler
             ->context([
                 'signedUrl' => $link,
                 'expiresAt' => $signature->getExpiresAt(),
-            ]));
+            ]), EmailReserve::Visitors);
     }
 }

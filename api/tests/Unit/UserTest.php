@@ -29,6 +29,29 @@ final class UserTest extends TestCase
         self::assertSame([Role::Member->value], $user->getRoles());
     }
 
+    public function testTheClubWritesToAnActiveAccountThatTheBoardAccepted(): void
+    {
+        $now = new \DateTimeImmutable('2026-10-15 12:00');
+        $user = User::register(new NewAccount(EmailAddress::fromString('bob@example.com')), 'hash', $now);
+        self::assertFalse($user->receivesClubMessages(), 'Adresse à confirmer');
+        $user->markVerified();
+        self::assertFalse($user->receivesClubMessages(), 'Compte à accepter');
+        $user->approve($now);
+        self::assertTrue($user->receivesClubMessages());
+        $user->suspend('Départ du club', $now);
+        self::assertFalse($user->receivesClubMessages(), 'Compte suspendu');
+    }
+
+    public function testARoleOnTheBoardIsWorthTheAcceptance(): void
+    {
+        $user = User::registerViaOAuth(EmailAddress::fromString('bob@example.com'), Language::French, new \DateTimeImmutable('2026-10-15 12:00'));
+        self::assertFalse($user->receivesClubMessages());
+
+        $user->grantRole(Role::Secretary);
+
+        self::assertTrue($user->receivesClubMessages());
+    }
+
     public function testOAuthUserIsVerifiedWithoutPassword(): void
     {
         $user = User::registerViaOAuth(EmailAddress::fromString('bob@example.com'), Language::French, new \DateTimeImmutable('2026-10-15 12:00'));

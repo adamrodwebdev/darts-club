@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory, type RouteLocationNormalized, type Router, type RouteRecordRaw, START_LOCATION } from 'vue-router'
+import { createRouter, createWebHistory, type RouteLocationNormalized, type Router, type RouteRecordRaw } from 'vue-router'
 import type { StaleBuildReload } from '@/boot/StaleBuildReload'
 import { loadBoardMessages, type MessageSchema } from '@/i18n'
 import { DEFAULT_LOCALE, HOME_PATHS, type Locale } from '@/i18n/locales'
@@ -6,6 +6,7 @@ import { DOCUMENT_TYPES } from '@/models/EventDocuments'
 import type { Services } from '@/services'
 import { useAuthStore } from '@/stores/auth'
 import { usePreferencesStore } from '@/stores/preferences'
+import { scrollOnArrival } from './scrollOnArrival'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -13,6 +14,8 @@ declare module 'vue-router' {
     titleKey?: keyof MessageSchema['routes']
     /** Page d'accueil d'une langue : l'URL impose la langue */
     homeLocale?: Locale
+    /** La page est allée d'elle-même à l'ancre de son adresse (posé par scrollOnArrival, à chaque arrivée) */
+    anchorInPlace?: boolean
     requiresAuth?: boolean
     requiresTreasurer?: boolean
     requiresPresident?: boolean
@@ -256,15 +259,7 @@ const ROUTES: RouteRecordRaw[] = [
 export function createAppRouter(services: Services, staleBuild: Pick<StaleBuildReload, 'navigating' | 'arrived'>): Router {
   const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
-    scrollBehavior: (to, from, saved) => {
-      if (saved) return saved
-      if (to.hash) {
-        return { el: to.hash, top: 72, behavior: document.documentElement.dataset.motion === 'off' ? 'auto' : 'smooth' }
-      }
-      // Premier chargement : déjà en haut ; défiler forcerait une mise en page pendant le démarrage
-      if (from === START_LOCATION) return false
-      return { top: 0 }
-    },
+    scrollBehavior: scrollOnArrival,
     routes: ROUTES,
   })
 

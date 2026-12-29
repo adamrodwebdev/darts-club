@@ -22,7 +22,7 @@ final class NotifyHandler
     public function __invoke(Notify $message): void
     {
         $ids = $message->recipients->allMembers
-            ? $this->users->findActiveIds()
+            ? $this->users->findClubMessageRecipientIds()
             : $message->recipients->userIds;
 
         foreach ($ids as $id) {

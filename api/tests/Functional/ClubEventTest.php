@@ -275,6 +275,61 @@ final class ClubEventTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422, 'Pas d\'affiche sur un événement annulé');
     }
 
+    public function testEveryAnswerCountsForItsNetworkEvenWhenItsFormIsRefused(): void
+    {
+        $slug = $this->publicEventAsSecretary();
+        for ($attempt = 1; $attempt <= 10; ++$attempt) {
+            $this->guestAnswer($slug, ['website' => str_repeat('x', 501)]);
+            self::assertResponseStatusCodeSame(422);
+        }
+
+        $this->guestAnswer($slug);
+
+        self::assertResponseStatusCodeSame(429);
+    }
+
+    public function testAGuestKeepsTheirLinkWhenNoNewEmailCanLeave(): void
+    {
+        $slug = $this->publicEventAsSecretary();
+        $this->guestAnswer($slug, ['email' => 'zoe@example.net']);
+        $link = $this->linkSentTo('zoe@example.net');
+        self::assertNotNull($link);
+        $this->receiveEmails('zoe@example.net', 3);
+
+        $this->guestAnswer($slug, ['email' => 'zoe@example.net', 'answer' => 'pas-sur']);
+
+        self::assertResponseStatusCodeSame(202, 'La même réponse que d\'habitude');
+        self::assertEmailCount(0);
+        $this->tokenAction('confirm', $link);
+        self::assertResponseIsSuccessful();
+        self::assertSame('je-viens', $this->json()['answer'], 'La demande restée sans email n\'a rien changé');
+    }
+
+    public function testACancelledEventSaysSoEvenWhenNoEmailCanLeave(): void
+    {
+        $slug = $this->publicEventAsSecretary();
+        $this->receiveEmails('zoe@example.net', 4);
+        $this->loginAsSecretaryAgain();
+        $this->client->request('GET', '/api/events');
+        $id = $this->digString($this->json(), 'items', 0, 'id');
+        $this->postJson("/api/events/{$id}/cancel", ['reason' => 'Salle indisponible']);
+        self::assertResponseStatusCodeSame(204);
+
+        $this->guestAnswer($slug, ['email' => 'zoe@example.net']);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertEmailCount(0);
+    }
+
+    /** Autant d'emails à cette adresse (quatre par jour au plus), par des inscriptions répétées */
+    private function receiveEmails(string $address, int $count): void
+    {
+        for ($email = 1; $email <= $count; ++$email) {
+            $this->postJson('/api/auth/register', ['email' => $address, 'password' => self::PASSWORD]);
+            self::assertEmailCount(1);
+        }
+    }
+
     public function testPeopleWithoutAccountAnswerPublicEventsByEmail(): void
     {
         $this->loginAsSecretary();
@@ -487,6 +542,16 @@ final class ClubEventTest extends ApiTestCase
             'startsAt' => '2026-10-24T14:00:00+02:00',
             'endsAt' => '2026-10-24T20:00:00+02:00',
         ];
+    }
+
+    /** @return string adresse courte (slug) d'un événement ouvert au public, vue par un visiteur déconnecté */
+    private function publicEventAsSecretary(): string
+    {
+        $this->createEventAsSecretary(['public' => true, 'city' => 'Mâcon']);
+        $slug = substr($this->digString($this->json(), 'publicPath'), 3);
+        $this->client->getCookieJar()->clear();
+
+        return $slug;
     }
 
     /** @param array<string, mixed> $overrides */

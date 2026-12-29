@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, type Ref } from 'vue'
+import { defineComponent, nextTick, ref, type MaybeRefOrGetter, type Ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { useStages } from '../useStages'
 
-function mountStages(total: number, options: { all: boolean; after?: Promise<unknown> }) {
+function mountStages(total: number, options: { all: MaybeRefOrGetter<boolean>; after?: Promise<unknown> }) {
   let shown: Ref<number> | undefined
   const wrapper = mount(
     defineComponent({
@@ -62,6 +62,30 @@ describe('useStages', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('shows the rest at once when an anchor is followed along the way, and no later step runs', async () => {
+    vi.useFakeTimers()
+    const anchorFollowed = ref(false)
+    const { shown } = mountStages(4, { all: () => anchorFollowed.value })
+    nextStage()
+    expect(shown.value).toBe(1)
+
+    anchorFollowed.value = true
+    await nextTick()
+    expect(shown.value).toBe(4)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('keeps everything once shown, even when the page no longer points to an anchor', async () => {
+    vi.useFakeTimers()
+    const anchorFollowed = ref(true)
+    const { shown } = mountStages(3, { all: anchorFollowed })
+
+    anchorFollowed.value = false
+    await nextTick()
+    expect(shown.value).toBe(3)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('stops when the page goes away', () => {
     vi.useFakeTimers()
     const { wrapper, shown } = mountStages(3, { all: false })
@@ -94,6 +118,20 @@ describe('useStages', () => {
     await Promise.resolve()
     nextStage()
     expect(shown.value).toBe(1)
+  })
+
+  it('has nothing left to add when an anchor was followed before that moment', async () => {
+    vi.useFakeTimers()
+    let ready = (): void => undefined
+    const anchorFollowed = ref(false)
+    const { shown } = mountStages(2, { all: anchorFollowed, after: new Promise<void>((resolve) => (ready = resolve)) })
+    anchorFollowed.value = true
+    await nextTick()
+
+    ready()
+    await Promise.resolve()
+    expect(shown.value).toBe(2)
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('never starts once the page has gone away', async () => {

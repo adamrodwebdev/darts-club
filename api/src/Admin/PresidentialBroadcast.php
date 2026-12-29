@@ -40,9 +40,9 @@ final class PresidentialBroadcast
 
         if (null === $audience->userIds) {
             $recipients = Recipients::allMembers();
-            $count = \count($this->users->findActiveIds());
+            $count = \count($this->users->findClubMessageRecipientIds());
         } else {
-            $ids = $this->activeIdsAmong($audience->userIds);
+            $ids = $this->recipientIdsAmong($audience->userIds);
             if ([] === $ids) {
                 throw new AdministrationException('Sélectionne au moins un adhérent actif.');
             }
@@ -73,12 +73,12 @@ final class PresidentialBroadcast
      *
      * @return list<Uuid>
      */
-    private function activeIdsAmong(array $userIds): array
+    private function recipientIdsAmong(array $userIds): array
     {
-        $active = array_flip($this->users->findActiveIds());
+        $recipients = array_flip($this->users->findClubMessageRecipientIds());
         $ids = [];
         foreach (array_unique($userIds) as $id) {
-            if (isset($active[$id])) {
+            if (isset($recipients[$id])) {
                 $ids[] = Uuid::fromString($id);
             }
         }

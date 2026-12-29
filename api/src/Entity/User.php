@@ -455,10 +455,16 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Records
         return $this->suspendedAt;
     }
 
-    /** Peut se connecter, être contacté et notifié. */
+    /** Peut se connecter. */
     public function isActive(): bool
     {
         return $this->verified && !$this->isSuspended();
+    }
+
+    /** Le club lui écrit (email, téléphone, direct, centre de notifications) : compte actif et accepté par le bureau. */
+    public function receivesClubMessages(): bool
+    {
+        return $this->isActive() && $this->isApproved();
     }
 
     /** @return list<Role> rôles attribués explicitement (hors ROLE_MEMBER implicite) */

@@ -51,10 +51,19 @@ final class PersonalDataExporter
                 ],
                 $this->subscriptions->findByUser($user),
             ),
-            'notifications' => array_map(
-                static fn (Notification $n): array => $n->toArray(),
-                $this->notifications->latestFor($user, limit: 10_000),
-            ),
+            'notifications' => $this->clubMessagesTo($user),
         ];
+    }
+
+    /**
+     * Les messages du club, comme son centre de notifications, sont pour les comptes acceptés.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function clubMessagesTo(User $user): array
+    {
+        return $user->isApproved()
+            ? array_map(static fn (Notification $n): array => $n->toArray(), $this->notifications->latestFor($user, limit: 10_000))
+            : [];
     }
 }
