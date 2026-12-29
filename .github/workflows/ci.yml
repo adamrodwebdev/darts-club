@@ -124,8 +124,15 @@ jobs:
       REDIS_PASSWORD: ci-redis-password
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Les ports du serveur se vérifient ici, sur toutes les adresses : la pile lancée plus bas ne publie les
+      # siens que sur 127.0.0.1
       - name: Configuration Compose de production valide
-        run: docker compose -f compose.yaml -f compose.prod.yaml config --quiet
+        run: |
+          docker compose -f compose.yaml -f compose.prod.yaml config --quiet
+          ports=$(docker compose -f compose.yaml -f compose.prod.yaml config --format json \
+            | jq -c '[.services.php.ports[] | "\(.host_ip // "*"):\(.published):\(.target)"] | sort')
+          echo "$ports"
+          test "$ports" = '["*:443:443","*:80:80"]'
       - name: Construction de l'image (front Vite + API Symfony + FrankenPHP)
         run: docker build --target prod -f docker/php/Dockerfile -t skull-darts-71:ci .
       - name: Configuration Caddy valide
@@ -201,7 +208,9 @@ jobs:
           SERVER_NAME: localhost
         run: |
           export TWO_FACTOR_ENCRYPTION_KEY="$(openssl rand -base64 32)"
-          compose="docker compose -f compose.yaml -f compose.prod.yaml"
+          # Qui tient déjà le port 443 de cette machine (raison de compose.loopback.yaml)
+          sudo ss -ltnp 'sport = :443'
+          compose="docker compose -f compose.yaml -f compose.prod.yaml -f .github/ci/compose.loopback.yaml"
           networks() { docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$($compose ps -q "$1")"; }
           $compose up -d --wait database redis mercure
           # Comme deploy.sh : migrations par le propriétaire des tables, puis compte limité du site (deux fois :
