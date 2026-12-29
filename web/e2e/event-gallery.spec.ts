@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
-import { auditBothThemes } from './a11y'
+import { audit, auditBothThemes, THEMES } from './a11y'
 
 const EVENT = '01a1b2c3-0000-7000-8000-0000000000a7'
 const VIDEO = '01a1b2c3-0000-7000-8000-0000000000b7'
@@ -66,6 +66,29 @@ async function carouselOf(page: Page): Promise<Locator> {
 
 /** Le média à l'écran : les autres diapositives sont cachées aux lecteurs d'écran */
 const shown = (scope: Locator | Page, name: string) => scope.getByRole('group', { name, exact: true })
+
+/** La première de trois photos ouverte par le bouton « plein écran » ; rend la fenêtre telle qu'elle est quand elle montre la photo d'un rang */
+async function openFullScreen(page: Page): Promise<(rank: number) => Locator> {
+  const showing = (rank: number) => page.getByRole('dialog', { name: `Photo ${rank} / 3`, exact: true })
+  await openEvent(page, ['ROLE_MEMBER'], [], MEMBER, threePhotos)
+  await carouselOf(page)
+  await page.getByRole('button', { name: 'Voir en plein écran' }).click()
+  await expect(showing(1)).toBeVisible()
+  return showing
+}
+
+/** La deuxième de trois photos, touchée dans le carrousel de la page : elle s'ouvre en plein écran */
+async function tapSecondPhoto(page: Page): Promise<{ carousel: Locator; viewer: Locator }> {
+  await openEvent(page, ['ROLE_MEMBER'], [], MEMBER, threePhotos)
+  const carousel = await carouselOf(page)
+  await page.getByRole('button', { name: 'Photo 2 sur 3', exact: true }).click()
+  await shown(carousel, 'Photo 2 sur 3').getByRole('img').click()
+
+  const viewer = page.getByRole('dialog')
+  await expect(viewer).toHaveAccessibleName('Photo 2 / 3')
+  await expect(shown(viewer, 'Photo 2 sur 3').getByRole('img')).toBeVisible()
+  return { carousel, viewer }
+}
 
 async function boxOf(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
   const box = await locator.boundingBox()
@@ -164,15 +187,7 @@ test('the swiper moves one photo at a time, or jumps straight to one, by thumbna
 })
 
 test('tapping the photo opens it full screen, and leaving comes back to the last one seen', async ({ page }) => {
-  await openEvent(page, ['ROLE_MEMBER'], [], MEMBER, threePhotos)
-  const carousel = await carouselOf(page)
-  await page.getByRole('button', { name: 'Photo 2 sur 3', exact: true }).click()
-  await shown(carousel, 'Photo 2 sur 3').getByRole('img').click()
-
-  const viewer = page.getByRole('dialog')
-  await expect(viewer).toHaveAccessibleName('Photo 2 / 3')
-  await expect(shown(viewer, 'Photo 2 sur 3').getByRole('img')).toBeVisible()
-  await auditBothThemes(page)
+  const { carousel, viewer } = await tapSecondPhoto(page)
 
   await viewer.getByRole('button', { name: 'Suivante' }).click()
   await expect(viewer).toHaveAccessibleName('Photo 3 / 3')
@@ -180,6 +195,59 @@ test('tapping the photo opens it full screen, and leaving comes back to the last
 
   await expect(viewer).toBeHidden()
   await expect(shown(carousel, 'Photo 3 sur 3')).toBeVisible()
+})
+
+// Un thème par test : les deux à la suite ont pris 25 s des 30 permises, dans le moteur de Safari sur une machine lente
+for (const theme of THEMES) {
+  test(`a photo in full screen meets WCAG 2.2 AA in ${theme} theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme })
+    await tapSecondPhoto(page)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await audit(page)
+  })
+}
+
+test('the arrow keys change the photo after a click in the window, on a button or on the title', async ({ page }) => {
+  const showing = await openFullScreen(page)
+
+  // Le focus reste au bouton cliqué ; dans Safari, il revient à la fenêtre elle-même
+  await showing(1).getByRole('button', { name: 'Suivante' }).click()
+  await expect(showing(2)).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(showing(3)).toBeVisible()
+  await showing(3).getByRole('heading', { name: 'Photo 3 / 3' }).click()
+  await page.keyboard.press('ArrowLeft')
+  await expect(showing(2)).toBeVisible()
+})
+
+test('the arrow keys change the photo with the focus on a button, even one that leaves with its photo', async ({ page }) => {
+  const showing = await openFullScreen(page)
+
+  // Le bouton qui avait le focus part avec sa photo : la flèche d'après répond encore
+  await showing(1).getByRole('button', { name: 'Demander le retrait' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(showing(2)).toBeVisible()
+  await page.keyboard.press('ArrowLeft')
+  await expect(showing(1)).toBeVisible()
+
+  await showing(1).getByRole('button', { name: 'Fermer la fenêtre' }).focus()
+  await page.keyboard.press('End')
+  await expect(showing(3)).toBeVisible()
+})
+
+test('a confirmation over a photo keeps the keys, and gives them back once cancelled', async ({ page }) => {
+  const showing = await openFullScreen(page)
+
+  await showing(1).getByRole('button', { name: 'Demander le retrait' }).click()
+  const confirmation = page.getByRole('dialog', { name: /^Demander le retrait\s\?$/ })
+  await expect(confirmation).toBeVisible()
+  // Entendue à tort, elle mènerait à la dernière photo, d'où la flèche droite ne va plus nulle part
+  await page.keyboard.press('End')
+  await confirmation.getByRole('button', { name: 'Annuler' }).click()
+  await expect(confirmation).toHaveCount(0)
+
+  await page.keyboard.press('ArrowRight')
+  await expect(showing(2)).toBeVisible()
 })
 
 // Signalé le 2 novembre 2026 : au doigt, sans touche Échap, la visionneuse ne se refermait plus

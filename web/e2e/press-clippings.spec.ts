@@ -73,6 +73,50 @@ test('a clipping opens large, the window turns to its neighbours and closes with
   await expect(statusOf(page)).toHaveText('Coupure 5 sur 5')
 })
 
+test('the arrow keys turn the clippings wherever the focus was left in the window', async ({ page }) => {
+  await openEvent(page, ['ROLE_MEMBER'], () => detail())
+  await ringOf(page).scrollIntoViewIfNeeded()
+  await card(page, 1).click()
+  const showing = (index: number) => page.getByRole('dialog', { name: `Coupure ${index} / 5` })
+
+  // Un clic sur l'image ou sur le texte laisse le focus à la fenêtre, pas à un bouton
+  await showing(1).getByRole('img').click()
+  await page.keyboard.press('ArrowRight')
+  await expect(showing(2)).toBeVisible()
+  await showing(2).getByText('Goûter, boum déguisée, happy hour et DJ').click()
+  await page.keyboard.press('ArrowRight')
+  await expect(showing(3)).toBeVisible()
+
+  // Le bouton qui avait le focus part avec sa coupure : la flèche d'après répond encore
+  await showing(3).getByRole('button', { name: 'Demander le retrait' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(showing(4)).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(showing(5)).toBeVisible()
+
+  await showing(5).getByRole('button', { name: 'Fermer la fenêtre' }).focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(showing(4)).toBeVisible()
+})
+
+test('a confirmation over a clipping keeps the arrow keys, and gives them back once cancelled', async ({ page }) => {
+  await openEvent(page, ['ROLE_MEMBER'], () => detail())
+  await ringOf(page).scrollIntoViewIfNeeded()
+  await card(page, 1).click()
+  const showing = (index: number) => page.getByRole('dialog', { name: `Coupure ${index} / 5` })
+
+  await showing(1).getByRole('button', { name: 'Demander le retrait' }).click()
+  const confirmation = page.getByRole('dialog', { name: /^Demander le retrait\s\?$/ })
+  await expect(confirmation).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(showing(1)).toBeVisible()
+
+  await confirmation.getByRole('button', { name: 'Annuler' }).click()
+  await expect(confirmation).toHaveCount(0)
+  await page.keyboard.press('ArrowRight')
+  await expect(showing(2)).toBeVisible()
+})
+
 test('the turning ring and the flat grid both pass axe in the two themes', async ({ page }) => {
   await openEvent(page, ['ROLE_MEMBER'], () => detail())
   await ringOf(page).scrollIntoViewIfNeeded()

@@ -58,6 +58,14 @@ final class RequestFieldsTest extends TestCase
         self::fields(['reason' => str_repeat('é', 201)])->line('reason', 200);
     }
 
+    public function testATextTooLongToBeCleanedIsRefused(): void
+    {
+        $this->expectException(Unprocessable::class);
+        $this->expectExceptionMessage('Le champ « reason » dépasse 200 caractères.');
+
+        self::fields(['reason' => str_repeat(' ', 160_001)])->line('reason', 200);
+    }
+
     public function testSeveralLinesKeepTheirBreaks(): void
     {
         self::assertSame("Bonne soirée\nà tous", self::fields(['body' => "Bonne soirée\r\nà tous"])->lines('body', 50));

@@ -1,4 +1,10 @@
-import { test, expect, type Locator } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
+
+const clubEvent = {
+  slug: 'soiree-cricket-2026-11-14-a1b2c3', title: 'Soirée cricket', description: 'Initiation et tournoi amical.',
+  city: 'Saint-Germain-du-Plain', startsAt: '2026-11-14T19:00:00+00:00', endsAt: '2026-11-14T23:00:00+00:00', status: 'prevu', cancelReason: null,
+  capacity: 20, going: 7, maybe: 3, full: false, started: false, past: false, poster: null,
+}
 
 /**
  * Animations CSS à durée d'un élément (et de ses descendants) : toutes en attente à leur
@@ -21,6 +27,25 @@ async function bringIntoView(locator: Locator): Promise<void> {
   await locator.evaluate((element) => element.scrollIntoView({ block: 'center' }))
 }
 
+/**
+ * Appareil occupé : dès que le lien vers l'hymne est dans la page, elle n'obtient plus d'image,
+ * et les cordes, qui arrivent une par image, restent à venir.
+ */
+async function holdBackTheStrings(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const requestFrame = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = (callback) => (document.querySelector('a[href="#hymne"]') ? 0 : requestFrame(callback))
+  })
+}
+
+/** Appareil occupé au démarrage : la page est prête bien avant que l'application soit en place */
+async function delayTheApp(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const scheduler = { yield: () => new Promise((resolve) => setTimeout(resolve, 400)) }
+    Object.defineProperty(window, 'scheduler', { configurable: true, value: scheduler })
+  })
+}
+
 test('landing shows the anthem, the friend band and legal links', async ({ page }) => {
   await page.goto('/')
 
@@ -39,6 +64,51 @@ test('landing shows the anthem, the friend band and legal links', async ({ page 
   await page.getByRole('link', { name: 'Confidentialité' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Politique de confidentialité')
 })
+
+// Lien cliqué dès qu'il apparaît : la corde de l'hymne n'est pas encore dans la page
+test('the anthem link leads to the anthem before the rest of the page has arrived', async ({ page }) => {
+  await holdBackTheStrings(page)
+  await page.goto('/')
+  const anthemLink = page.getByRole('link', { name: /Écouter l’hymne/ })
+  const anthemTitle = page.getByRole('heading', { name: 'Triple Vingt' })
+  await expect(anthemLink).toBeVisible()
+  await expect(anthemTitle).not.toBeAttached()
+
+  await anthemLink.click()
+
+  await expect(anthemTitle).toBeInViewport()
+})
+
+test('a shared link opens on the anthem, even on a device that is busy at the start', async ({ page }) => {
+  await delayTheApp(page)
+
+  await page.goto('/#hymne')
+
+  await expect(page.getByRole('heading', { name: 'Triple Vingt' })).toBeInViewport()
+})
+
+// Les rendez-vous du club s'ouvrent au-dessus de l'hymne. « auto » : le navigateur peut retenir la page
+// de lui-même ; « none » : il ne le fait pas, comme Safari sur iPhone
+for (const overflowAnchor of ['auto', 'none']) {
+  test(`the anthem stays in view when the club events arrive after the click (overflow-anchor: ${overflowAnchor})`, async ({ page }) => {
+    let deliverEvents = (): void => undefined
+    const delivery = new Promise<void>((resolve) => (deliverEvents = resolve))
+    await page.route('**/api/public/events', async (route) => {
+      await delivery
+      await route.fulfill({ json: { items: [clubEvent], past: [] } })
+    })
+    await page.goto('/')
+    await page.evaluate((anchoring) => document.documentElement.style.setProperty('overflow-anchor', anchoring), overflowAnchor)
+    const anthemTitle = page.getByRole('heading', { name: 'Triple Vingt' })
+    await page.getByRole('link', { name: /Écouter l’hymne/ }).click()
+    await expect(anthemTitle).toBeInViewport()
+
+    deliverEvents()
+
+    await expect(page.getByRole('region', { name: 'Tous les rendez-vous' })).toBeVisible()
+    await expect(anthemTitle).toBeInViewport()
+  })
+}
 
 // Règle du 2026-11-09 : la flèche sur le contenu, la main sur ce qui se clique, la barre dans un champ
 test('the cursor shows only what can be clicked', async ({ page }) => {

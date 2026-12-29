@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Entity\PushSubscription;
+use App\Enum\Role;
 use App\Notification\Push\PushEndpoint;
 use App\Notification\Push\PushSubscriptions;
 use App\Tests\ApiTestCase;
@@ -12,6 +13,8 @@ use App\Tests\ApiTestCase;
 /** Revue d'octobre 2026 : limites contre les abus (débit, emails, push, sessions). */
 final class AbuseLimitsTest extends ApiTestCase
 {
+    use BoardScenario;
+
     public function testEveryAddressOfAnIpv6NetworkSharesTheLoginLimit(): void
     {
         $this->createUser('alice@example.com');
@@ -63,6 +66,46 @@ final class AbuseLimitsTest extends ApiTestCase
         }
 
         self::assertSame(4, $sent);
+    }
+
+    public function testVisitorsHaveEightyEmailsADayAndLeaveThePasswordLinksTheirs(): void
+    {
+        $this->createUser('alice@example.com');
+
+        $sent = 0;
+        for ($visitor = 0; $visitor < 81; ++$visitor) {
+            $this->fromNetwork(intdiv($visitor, 5));
+            $this->postJson('/api/auth/register', ['email' => "visiteur{$visitor}@example.net", 'password' => self::PASSWORD]);
+            self::assertResponseStatusCodeSame(202);
+            $sent += \count(self::getMailerMessages());
+        }
+        self::assertSame(80, $sent);
+
+        $this->postJson('/api/auth/password/forgot', ['email' => 'alice@example.com']);
+        self::assertEmailCount(1);
+    }
+
+    public function testMembersHaveTwentyPasswordLinksADayAndTheAdministratorsLinkAlwaysLeaves(): void
+    {
+        for ($member = 0; $member < 20; ++$member) {
+            $this->createUser("adherent{$member}@example.com");
+        }
+        $lastMember = $this->createUser('adherent20@example.com');
+
+        $sent = 0;
+        for ($member = 0; $member < 21; ++$member) {
+            $this->fromNetwork(intdiv($member, 5));
+            $this->postJson('/api/auth/password/forgot', ['email' => "adherent{$member}@example.com"]);
+            self::assertResponseStatusCodeSame(202);
+            $sent += \count(self::getMailerMessages());
+        }
+        self::assertSame(20, $sent);
+
+        $this->board(['admin@example.com' => Role::Admin]);
+        $this->loginAs('admin@example.com');
+        $this->postJson("/api/admin/members/{$lastMember->getId()->toRfc4122()}/password-link", []);
+        self::assertResponseStatusCodeSame(202);
+        self::assertEmailCount(1);
     }
 
     public function testOnlyBrowserPushServicesAreAccepted(): void
@@ -120,5 +163,11 @@ final class AbuseLimitsTest extends ApiTestCase
 
         self::assertResponseStatusCodeSame(401);
         self::assertSame([], $this->client->getResponse()->headers->getCookies());
+    }
+
+    /** Un réseau de visiteurs différent par numéro : les limites par origine repartent de zéro */
+    private function fromNetwork(int $number): void
+    {
+        $this->client->setServerParameter('REMOTE_ADDR', '198.51.100.'.(1 + $number));
     }
 }

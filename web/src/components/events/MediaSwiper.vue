@@ -5,6 +5,7 @@ import MediaActions from '@/components/events/MediaActions.vue'
 import MediaSlide from '@/components/events/MediaSlide.vue'
 import { useMouseSwipe } from '@/composables/useMouseSwipe'
 import { useReel } from '@/composables/useReel'
+import { actOnKey, useWindowKeys, type KeyActions } from '@/composables/useWindowKeys'
 import { GALLERY_LABELS, type GalleryItem, type GalleryRights } from '@/models/Gallery'
 import { vReplay } from '@/motion/vReplay'
 import { motionEnabled } from '@/preferences/MotionController'
@@ -24,13 +25,13 @@ const LANDING: Keyframe[] = [
 ]
 const LANDING_TIMING: KeyframeAnimationOptions = { duration: 380, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
 
-/** Touches de la bande : où chacune mène */
-const KEYS: Partial<Record<string, (current: number, last: number) => number>> = {
-  ArrowRight: (current) => current + 1,
-  ArrowLeft: (current) => current - 1,
-  Home: () => 0,
-  End: (_, last) => last,
-}
+/** Touches du carrousel : où chacune mène */
+const KEYS = new Map<string, (current: number, last: number) => number>([
+  ['ArrowRight', (current) => current + 1],
+  ['ArrowLeft', (current) => current - 1],
+  ['Home', () => 0],
+  ['End', (_, last) => last],
+])
 
 /**
  * Carrousel des photos et vidéos d'une soirée : une à la fois, aussi grande que l'écran le permet,
@@ -48,7 +49,7 @@ const props = withDefaults(
     canManage: boolean
     /** Média montré à l'ouverture */
     start?: number
-    /** Dans la fenêtre plein écran : flèches sur l'image, pas de bouton « plein écran » */
+    /** Dans la fenêtre plein écran, pour toute sa vie : flèches sur l'image, pas de bouton « plein écran », touches entendues partout */
     fullscreen?: boolean
     /** Les mêmes médias sont ouverts en plein écran par-dessus : rien ne joue ici */
     suspended?: boolean
@@ -57,6 +58,8 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ expand: [index: number]; move: [index: number]; changed: [] }>()
 const { t } = useI18n()
+/** Tout le carrousel ; les fenêtres qui s'ouvrent par-dessus (confirmation, détails d'une coupure) y sont aussi */
+const swiper = useTemplateRef<HTMLElement>('swiper')
 const stage = useTemplateRef<HTMLElement>('stage')
 const track = useTemplateRef<HTMLElement>('track')
 const strip = useTemplateRef<HTMLElement>('strip')
@@ -84,11 +87,16 @@ function go(target: number): void {
   if (far && motionEnabled()) track.value?.querySelector(`:scope > [data-reel-index="${clamped}"]`)?.animate(LANDING, LANDING_TIMING)
 }
 
-function onKey(event: KeyboardEvent): void {
-  const target = KEYS[event.key]
-  if (target === undefined) return
-  event.preventDefault()
-  go(target(index.value, props.items.length - 1))
+const actionOf: KeyActions = (key) => {
+  const target = KEYS.get(key)
+  return target === undefined ? undefined : () => go(target(index.value, props.items.length - 1))
+}
+
+// Dans la fenêtre, les touches sont pour le carrousel où que soit le focus ; sur la page, la bande seule les entend
+if (props.fullscreen) useWindowKeys(swiper, actionOf)
+
+function onTrackKey(event: KeyboardEvent): void {
+  if (!props.fullscreen) actOnKey(event, actionOf)
 }
 
 /** La vignette du média à l'écran vient au milieu de la bande des vignettes (la page ne bouge pas) */
@@ -152,7 +160,7 @@ defineExpose({ show: (at: number) => reel.goTo(at, { instant: true }) })
 </script>
 
 <template>
-  <div class="swiper" :class="{ 'swiper--fullscreen': fullscreen }">
+  <div ref="swiper" class="swiper" :class="{ 'swiper--fullscreen': fullscreen }">
     <div ref="stage" v-replay class="swiper__stage">
       <!-- Motif « carrousel » de l'APG : un groupe nommé, une diapositive nommée par média -->
       <div
@@ -162,7 +170,7 @@ defineExpose({ show: (at: number) => reel.goTo(at, { instant: true }) })
         tabindex="0"
         :aria-roledescription="t('events.gallery.carouselRole')"
         :aria-label="t('events.gallery.title')"
-        @keydown="onKey"
+        @keydown="onTrackKey"
       >
         <div
           v-for="(item, at) in items"

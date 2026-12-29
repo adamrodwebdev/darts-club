@@ -37,6 +37,8 @@ export interface ReloadMemory {
 export class StaleBuildReload {
   /** Page qu'une navigation en cours doit afficher */
   private target: string | null = null
+  /** Le navigateur quitte la page : les fichiers en route sont interrompus, aucun ne manque */
+  private left = false
 
   constructor(
     private readonly pages: PageLoader,
@@ -54,8 +56,19 @@ export class StaleBuildReload {
     this.target = null
   }
 
+  /** Le visiteur s'en va (autre site, rechargement) : charger une page l'en empêcherait */
+  leaving(): void {
+    this.left = true
+  }
+
+  /** Le visiteur agit sur la page : son départ n'en était pas un (téléchargement, lien vers une adresse email) */
+  staying(): void {
+    this.left = false
+  }
+
   /** Un fichier de code manque : charger la version en ligne de la page visée */
   codeMissing(): void {
+    if (this.left) return
     const now = this.clock.now().getTime()
     const last = this.memory.lastReload()
     if (last !== null && Math.abs(now - last) < RELOAD_SPACING_MS) return
@@ -107,5 +120,15 @@ export function watchForStaleBuild(view: Window, clock: Clock): StaleBuildReload
   const memory = new SessionReloadMemory(() => view.sessionStorage)
   const reload = new StaleBuildReload(new LocationPages(view.location), memory, clock)
   view.addEventListener('vite:preloadError', () => reload.codeMissing())
+  // Départ annoncé avant que les fichiers en route soient interrompus : par `beforeunload` dans Firefox,
+  // par l'API Navigation dans Safari (lien ou script ; une adresse tapée n'y est pas annoncée)
+  view.addEventListener('beforeunload', () => reload.leaving())
+  if ('navigation' in view) {
+    view.navigation.addEventListener('navigate', ({ destination }) => {
+      if (!destination.sameDocument) reload.leaving()
+    })
+  }
+  // Un clic précède le départ qu'il cause. Une page que l'application ouvre d'elle-même ne dit rien du visiteur
+  view.addEventListener('click', () => reload.staying(), { capture: true })
   return reload
 }

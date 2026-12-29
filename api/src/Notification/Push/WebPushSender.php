@@ -89,7 +89,7 @@ final class WebPushSender implements PushSender
                 'publicKey' => $this->vapidPublicKey,
                 'privateKey' => $this->vapidPrivateKey,
             ]],
-            client: new Psr18Client(new NoPrivateNetworkHttpClient($this->httpClient->withOptions(self::HTTP_OPTIONS))),
+            client: new Psr18Client((new NoPrivateNetworkHttpClient($this->httpClient))->withOptions(self::HTTP_OPTIONS)),
         );
     }
 }

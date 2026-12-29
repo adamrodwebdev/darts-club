@@ -203,6 +203,15 @@ class ClubEvent implements RecordsDomainEvents
         $this->respond($member, Attendance::Going, $now);
     }
 
+    /** Les personnes sans compte peuvent répondre maintenant ; sinon, le refus dit pourquoi. */
+    public function assertOpenToGuests(\DateTimeImmutable $now): void
+    {
+        if (!$this->public) {
+            throw new RegistrationException('Cet événement n\'est pas ouvert au public.');
+        }
+        $this->assertOpenForResponses($now);
+    }
+
     /**
      * Demande d'une personne sans compte (page publique). Rien ne compte avant confirmation.
      * Fabrique : renvoie la réponse créée (à persister) ou réémise pour la même adresse.
@@ -211,10 +220,7 @@ class ClubEvent implements RecordsDomainEvents
      */
     public function requestGuestResponse(GuestRequest $request, string $tokenHash, \DateTimeImmutable $now): GuestResponse
     {
-        if (!$this->public) {
-            throw new RegistrationException('Cet événement n\'est pas ouvert au public.');
-        }
-        $this->assertOpenForResponses($now);
+        $this->assertOpenToGuests($now);
 
         foreach ($this->guestResponses as $response) {
             if ($response->isFor($request->email)) {

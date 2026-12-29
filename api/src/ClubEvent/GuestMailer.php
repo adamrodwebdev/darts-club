@@ -6,8 +6,10 @@ namespace App\ClubEvent;
 
 use App\Entity\ClubEvent;
 use App\Entity\GuestResponse;
+use App\Security\EmailReserve;
 use App\Security\ThrottledMailer;
 use App\Translation\LocalizedDate;
+use App\ValueObject\EmailAddress;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\MailerInterface;
@@ -31,6 +33,12 @@ final class GuestMailer
     ) {
     }
 
+    /** Un lien peut-il encore partir aujourd'hui vers cette adresse ? */
+    public function canSendLinkTo(EmailAddress $address): bool
+    {
+        return $this->visitorMailer->canSendTo($address->value, EmailReserve::Visitors);
+    }
+
     /**
      * Lien personnel (le jeton n'est jamais stocké en clair : il n'existe que dans cet email).
      * L'adresse vient d'un visiteur : envoi plafonné (ThrottledMailer).
@@ -52,7 +60,7 @@ final class GuestMailer
                 'date' => new LocalizedDate($event->getStartsAt()),
                 'city' => (string) $event->getCity(),
                 'link' => $this->pageUrl($event).'/reponse#'.$token,
-            ]));
+            ]), EmailReserve::Visitors);
     }
 
     /** @param value-of<self::UPDATES> $kind */

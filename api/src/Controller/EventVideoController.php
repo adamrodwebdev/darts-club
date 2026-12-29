@@ -41,7 +41,7 @@ final class EventVideoController extends AbstractController
 
     #[Route('/api/events/{id}/videos', name: 'events_videos_start', requirements: ['id' => self::UUID], methods: ['POST'], format: 'json')]
     #[IsGranted(EventGalleryVoter::ADD_VIDEOS, subject: 'event')]
-    public function start(ClubEvent $event, #[MapRequestPayload] VideoUploadInput $input, #[CurrentUser] User $user, RateLimiterFactoryInterface $videoUploadLimiter): JsonResponse
+    public function start(ClubEvent $event, #[MapRequestPayload(acceptFormat: 'json')] VideoUploadInput $input, #[CurrentUser] User $user, RateLimiterFactoryInterface $videoUploadLimiter): JsonResponse
     {
         $this->requestThrottle->consume($videoUploadLimiter, $user->getId()->toRfc4122());
         $video = $this->uploads->start($event, $user, $input->toDeclaration());
